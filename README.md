@@ -1,11 +1,15 @@
 # FFX Card Editor
 
 Edits Final Fantasy X saves directly inside a PS2 memory card file (`.ps2`), in a phone browser.
-It is one file, `index.html`, with no dependencies. It works offline and uploads nothing.
+
+**Open it: https://jfsat.github.io/ffx-save-editor/**
+
+In Chrome, use the menu's "Add to Home screen" to keep it as an app. After the first visit it works offline.
+The editor has no dependencies and uploads nothing: your card stays on your device.
 
 ## Use
 1. Export the memory card from ARMSX2 and copy it somewhere safe.
-2. Open `index.html`, choose the `.ps2` file, and pick a save.
+2. Open the editor, choose the `.ps2` file, and pick a save.
 3. Edit, tap **Review and save**, and download the edited card.
 4. Import it in ARMSX2, close the game fully, and load from the game's Load Game menu. A save state brings the old card back.
 

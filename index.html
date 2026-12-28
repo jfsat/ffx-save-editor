@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FFX Card Editor</title>
-<link rel="icon" href="data:,">
+<meta name="description" content="Edit Final Fantasy X saves inside a PS2 memory card file, on your phone.">
+<meta name="theme-color" content="#0c1a1f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{color-scheme:light dark;--bg:#eef3f4;--panel:#fff;--ink:#12262c;--dim:#526970;--line:#cbd8db;--accent:#0b6b78;--on:#fff;--soft:#d9ebed;--bad:#a3341f;--r:10px}
 @media(prefers-color-scheme:dark){:root{--bg:#0c1a1f;--panel:#13262c;--ink:#e6f0f1;--dim:#9bb2b8;--line:#2a434b;--accent:#6fd0d6;--on:#06252a;--soft:#1b3a42;--bad:#ff9c85}}
@@ -345,6 +349,7 @@ $('review').onclick = () => {
 };
 addEventListener('beforeunload', e => { if (!exported) e.preventDefault(); });
 draw();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
