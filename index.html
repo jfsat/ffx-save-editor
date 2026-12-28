@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FFX Card Editor</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#eef3f4;--panel:#fff;--ink:#12262c;--dim:#526970;--line:#cbd8db;--accent:#0b6b78;--on:#fff;--soft:#d9ebed;--bad:#a3341f;--r:10px}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1a1f;--panel:#13262c;--ink:#e6f0f1;--dim:#9bb2b8;--line:#2a434b;--accent:#6fd0d6;--on:#06252a;--soft:#1b3a42;--bad:#ff9c85}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+header,main{max-width:720px;margin:0 auto;padding:16px}
+header{padding-bottom:0;padding-top:calc(16px + env(safe-area-inset-top))}
+h1{font-size:1.3rem;margin:0}h2{font-size:1.05rem;margin:0 0 4px}
+p{margin:.4em 0}.dim{color:var(--dim)}.small{font-size:.875rem}.num{font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit;min-height:44px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);padding:0 14px}
+button{cursor:pointer;touch-action:manipulation}
+button.go{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:0 0 14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.saves{list-style:none;margin:0;padding:0}
+.saves button>:nth-child(even){text-align:right}
+.saves button{width:100%;text-align:left;padding:10px 14px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;gap:0 12px}
+.tag{color:var(--accent);font-weight:600}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 14px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
+.tabs button{padding:0 4px}
+.tabs [aria-pressed=true],.chips [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:10px}
+.chips.wide{grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
+.chips button{padding:4px 6px;line-height:1.2}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:10px;margin:10px 0}
+label.f{display:block;font-size:.875rem;color:var(--dim)}
+label.f input{display:block;width:100%;color:var(--ink);font-size:1rem;margin-top:2px}
+.item{display:grid;grid-template-columns:1fr 78px 44px;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+.item input{width:100%;text-align:right}.item button{padding:0}
+.bar{position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:2}
+.bar>div{max-width:688px;margin:0 auto;display:flex;gap:10px;align-items:center;justify-content:space-between}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);width:min(94vw,520px);max-height:86vh;padding:18px}
+dialog::backdrop{background:#0009}
+dialog ul{padding-left:18px;margin:6px 0 14px}
+.err{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>FFX Card Editor</h1><p class="dim small" id="sub">For Final Fantasy X saves on a PS2 memory card. Files stay on this device.</p></header>
+<main id="app"></main>
+<div class="bar" id="bar" hidden><div><span id="count" class="small"></span><button class="go" id="review">Review and save</button></div></div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+<script>
+'use strict';
+/* ---------- PS2 memory card ---------- */
+const SAVE_LEN = 25848;
+const u16 = (b, o) => b[o] | b[o + 1] << 8;
+const u32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+const put = (b, o, n, v) => { for (let i = 0; i < n; i++) { b[o + i] = v % 256; v = Math.floor(v / 256); } };
+const parity = x => { x ^= x >> 4; x ^= x >> 2; return (x ^ x >> 1) & 1; };
+const ECC = Uint8Array.from({ length: 256 }, (_, b) =>
+  [0x55, 0x33, 0x0f, 0, 0xaa, 0xcc, 0xf0].reduce((a, m, i) => a | parity(b & m) << i, 0));
+/* The 3 check bytes a memory card keeps for every 128 bytes. */
+function ecc(b, o) {
+  let col = 0x77, l0 = 0x7f, l1 = 0x7f;
+  for (let i = 0; i < 128; i++) {
+    const v = b[o + i];
+    col ^= ECC[v];
+    if (parity(v)) { l0 ^= ~i & 0x7f; l1 ^= i; }
+  }
+  return [col & 0x77, l0 & 0x7f, l1 & 0x7f];
+}
+class Card {
+  constructor(raw) {
+    this.raw = raw;
+    if (raw.length < 1024 || String.fromCharCode(...raw.subarray(0, 28)) !== 'Sony PS2 Memory Card Format ')
+      throw Error('This isn’t a formatted PS2 memory card file. Pick the .ps2 file exported from your emulator.');
+    this.page = u16(raw, 0x28); this.ppc = u16(raw, 0x2a);
+    const pages = u32(raw, 0x30) * this.ppc;
+    this.stride = raw.length / pages;
+    if (this.page !== 512 || (this.stride !== 512 && this.stride !== 528))
+      throw Error('The size of this memory card file doesn’t match its header. It may be incomplete.');
+    this.alloc = u32(raw, 0x34); this.rootAt = u32(raw, 0x3c);
+    this.csize = this.page * this.ppc; this.clusters = u32(raw, 0x30);
+  }
+  cluster(n) {
+    if (n >= this.clusters) throw Error('The memory card’s file table is damaged.');
+    const out = new Uint8Array(this.csize);
+    for (let p = 0; p < this.ppc; p++) {
+      const at = (n * this.ppc + p) * this.stride;
+      out.set(this.raw.subarray(at, at + 512), p * 512);
+    }
+    return out;
+  }
+  fat(n) {
+    const per = this.csize / 4;
+    const ind = u32(this.raw, 0x50 + 4 * Math.floor(n / per / per));
+    return u32(this.cluster(u32(this.cluster(ind), 4 * (Math.floor(n / per) % per))), 4 * (n % per));
+  }
+  chain(first) {
+    const out = [], seen = new Set();
+    for (let c = first; ;) {
+      if (seen.has(c)) throw Error('The memory card’s file table is damaged.');
+      seen.add(c); out.push(c);
+      const next = this.fat(c);
+      if (next === 0xffffffff) return out;
+      if (!(next & 0x80000000)) throw Error('The memory card’s file table is damaged.');
+      c = next & 0x7fffffff;
+    }
+  }
+  read(chain, len) {
+    const out = new Uint8Array(chain.length * this.csize);
+    if (len > out.length) throw Error('A file on the memory card is incomplete.');
+    chain.forEach((c, i) => out.set(this.cluster(this.alloc + c), i * this.csize));
+    return out.slice(0, len);
+  }
+  list(first, n) {
+    const d = this.read(this.chain(first), n * 512), out = [];
+    for (let i = 0; i < n; i++) {
+      const e = d.subarray(i * 512, i * 512 + 512), mode = u16(e, 0);
+      let name = ''; for (let j = 64; j < 96 && e[j]; j++) name += String.fromCharCode(e[j]);
+      if (mode & 0x8000 && name !== '.' && name !== '..')
+        out.push({ name, dir: !!(mode & 0x20), len: u32(e, 4), first: u32(e, 16) });
+    }
+    return out;
+  }
+  root() { return this.list(this.rootAt, u32(this.cluster(this.alloc + this.rootAt), 4)); }
+  /* Overwrites a file with data of the same length. The file table isn't touched. */
+  write(chain, data) {
+    chain.forEach((c, i) => {
+      for (let p = 0; p < this.ppc; p++) {
+        const part = data.subarray(i * this.csize + p * 512, i * this.csize + p * 512 + 512);
+        if (!part.length) return;
+        const at = ((this.alloc + c) * this.ppc + p) * this.stride;
+        this.raw.set(part, at);
+        if (this.stride === 528) for (let k = 0; k < 4; k++) this.raw.set(ecc(this.raw, at + 128 * k), at + 512 + 3 * k);
+      }
+    });
+  }
+}
+/* ---------- FFX save ---------- */
+const CRC_T = Uint16Array.from({ length: 256 }, (_, i) => {
+  let c = i << 8; for (let j = 0; j < 8; j++) c = c & 0x8000 ? c << 1 ^ 0x1021 : c << 1; return c;
+});
+CRC_T[255] = 0; // the game's own table has this gap
+function crc(b) {
+  let c = 0xffff;
+  for (let i = 64; i < SAVE_LEN; i++) { const v = i === 25844 || i === 25845 ? 0 : b[i]; c = (c << 8 ^ CRC_T[(c >> 8 ^ v) & 255]) & 0xffff; }
+  return c ^ 0xffff;
+}
+const GIL = 15752, HEAD_GIL = 20, TIME = 252, PRIMERS = 17612, PRIMERS2 = 15696, PRIMER_N = 3212;
+const ITEM = 16140, QTY = 16652, SLOTS = 112, NONE = 0x00ff, CH = 22028, CH_LEN = 148, NAMES = 25484;
+const WHO = ['Tidus', 'Yuna', 'Auron', 'Kimahri', 'Wakka', 'Lulu', 'Rikku'];
+const ROMAN = 'I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI'.split(' ');
+const BHED = 'YPLTAVKREZGMSHUBXNCDIJFQOW';
+const CELESTIAL = [['Sun Crest', 'Tidus', 17616, 3], ['Sun Sigil', 'Tidus', 17616, 4], ['Moon Crest', 'Yuna', 17616, 5], ['Moon Sigil', 'Yuna', 17616, 6],
+  ['Mars Crest', 'Auron', 17616, 7], ['Mars Sigil', 'Auron', 17617, 0], ['Saturn Crest', 'Kimahri', 17617, 2], ['Saturn Sigil', 'Kimahri', 17617, 3],
+  ['Jupiter Crest', 'Wakka', 17617, 4], ['Jupiter Sigil', 'Wakka', 17617, 5], ['Venus Crest', 'Lulu', 17617, 6], ['Venus Sigil', 'Lulu', 17617, 7],
+  ['Mercury Crest', 'Rikku', 17618, 0], ['Mercury Sigil', 'Rikku', 17618, 1]];
+/* label, offset in the character, bytes, highest value */
+const STATS = [['Base HP', 4, 4, 99999], ['Base MP', 8, 4, 9999], ['Strength', 12, 1, 255], ['Defense', 13, 1, 255], ['Magic', 14, 1, 255],
+  ['Magic Defense', 15, 1, 255], ['Agility', 16, 1, 255], ['Luck', 17, 1, 255], ['Evasion', 18, 1, 255], ['Accuracy', 19, 1, 255], ['Sphere Levels', 59, 1, 99]];
+const ITEMS = `Potion|Hi-Potion|X-Potion|Mega-Potion|Ether|Turbo Ether|Phoenix Down|Mega Phoenix|Elixir|Megalixir|Antidote|Soft|Eye Drops|Echo Screen|Holy Water|Remedy|Power Distiller|Mana Distiller|Speed Distiller|Ability Distiller|Al Bhed Potion|Healing Water|Tetra Elemental|Antarctic Wind|Arctic Wind|Ice Gem|Bomb Fragment|Bomb Core|Fire Gem|Electro Marble|Lightning Marble|Lightning Gem|Fish Scale|Dragon Scale|Water Gem|Grenade|Frag Grenade|Sleeping Powder|Dream Powder|Silence Grenade|Smoke Bomb|Shadow Gem|Shining Gem|Blessed Gem|Supreme Gem|Poison Fang|Silver Hourglass|Gold Hourglass|Candle of Life|Petrify Grenade|Farplane Shadow|Farplane Wind|Designer Wallet|Dark Matter|Chocobo Feather|Chocobo Wing|Lunar Curtain|Light Curtain|Star Curtain|Healing Spring|Mana Spring|Stamina Spring|Soul Spring|Purifying Salt|Stamina Tablet|Mana Tablet|Twin Stars|Stamina Tonic|Mana Tonic|Three Stars|Power Sphere|Mana Sphere|Speed Sphere|Ability Sphere|Fortune Sphere|Attribute Sphere|Special Sphere|Skill Sphere|Wht Magic Sphere|Blk Magic Sphere|Master Sphere|Lv. 1 Key Sphere|Lv. 2 Key Sphere|Lv. 3 Key Sphere|Lv. 4 Key Sphere|HP Sphere|MP Sphere|Strength Sphere|Defense Sphere|Magic Sphere|Magic Def Sphere|Agility Sphere|Evasion Sphere|Accuracy Sphere|Luck Sphere|Clear Sphere|Return Sphere|Friend Sphere|Teleport Sphere|Warp Sphere|Map|Rename Card|Musk|Hypello Potion|Shining Thorn|Pendulum|Amulet|Door to Tomorrow|Wings to Discovery|Gambler’s Spirit|Underdog’s Secret|Winning Formula`.split('|');
+const itemName = code => code >> 8 === 0x20 && ITEMS[code & 255] || 'Unknown item ' + code.toString(16);
+const get = (b, o, n) => n === 1 ? b[o] : u32(b, o);
+const bit = (b, o, k) => b[o + (k >> 3)] >> (k & 7) & 1;
+const setBit = (b, o, k, on) => { const m = 1 << (k & 7), i = o + (k >> 3); b[i] = on ? b[i] | m : b[i] & ~m; };
+const at = (c, off) => CH + CH_LEN * c + off;
+const primer = (b, i) => bit(b, PRIMERS, i + 4) && bit(b, PRIMERS2, i);
+const setPrimer = (b, i, on) => { setBit(b, PRIMERS, i + 4, on); setBit(b, PRIMERS2, i, on); };
+const primerCount = b => ROMAN.filter((_, i) => primer(b, i)).length;
+const text = (b, o, n) => { let s = ''; for (let i = 0; i < n && b[o + i]; i++) { const c = b[o + i]; s += c >= 80 && c <= 141 ? String.fromCharCode(c - 15) : c >= 48 && c <= 57 ? String.fromCharCode(c) : c === 58 ? ' ' : '?'; } return s; };
+const nameOf = (b, c) => text(b, NAMES + 20 * c, 18) || WHO[c];
+const slots = b => Array.from({ length: SLOTS }, (_, i) => ({ i, code: u16(b, ITEM + 2 * i), qty: b[QTY + i] })).filter(s => s.code !== NONE);
+const clock = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
+/* Everything this page can edit, as label -> value. Used for the review list. */
+function describe(b) {
+  const m = new Map([['Gil', u32(b, GIL)]]);
+  ROMAN.forEach((r, i) => m.set('Al Bhed Primer ' + r, primer(b, i) ? 'yes' : 'no'));
+  CELESTIAL.forEach(([n, , o, k]) => m.set(n, bit(b, o, k) ? 'yes' : 'no'));
+  WHO.forEach((_, c) => {
+    for (const [l, o, n] of STATS) m.set(`${nameOf(b, c)}: ${l}`, get(b, at(c, o), n));
+    m.set(`${nameOf(b, c)}: Current HP`, u32(b, at(c, 28))); m.set(`${nameOf(b, c)}: Current MP`, u32(b, at(c, 32)));
+    m.set(`${nameOf(b, c)}: Overdrive gauge`, b[at(c, 57)]);
+  });
+  slots(b).forEach(s => m.set(itemName(s.code), (m.get(itemName(s.code)) || 0) + s.qty));
+  return m;
+}
+function changes(s) {
+  if (same(s.data, s.orig)) return [];
+  const a = describe(s.orig), b = describe(s.data), out = [];
+  for (const k of new Set([...a.keys(), ...b.keys()])) if (a.get(k) !== b.get(k)) out.push([k, a.get(k) ?? 'none', b.get(k) ?? 'none']);
+  return out;
+}
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+/* Brings the copies the load screen shows in line, then the checksum. */
+function finish(data) {
+  const b = data.slice();
+  b.copyWithin(HEAD_GIL, GIL, GIL + 4); b[PRIMER_N] = primerCount(b);
+  const c = crc(b); put(b, 26, 2, c); put(b, 25844, 2, c);
+  return b;
+}
+const crcOk = b => { const c = crc(b); return u16(b, 26) === c && u16(b, 25844) === c; };
+function findSaves(card) {
+  const out = [];
+  for (const d of card.root().filter(e => e.dir)) {
+    const files = card.list(d.first, d.len), f = files.find(f => !f.dir && f.len === SAVE_LEN && f.name === d.name);
+    if (!f) continue;
+    /* The title the PS2 browser shows holds the slot and the place: "FF10 [35] 10:48Highroad-Rin's". */
+    const icon = files.find(f => f.name === 'icon.sys' && f.len >= 260);
+    const label = icon ? new TextDecoder('shift_jis').decode(card.read(card.chain(icon.first), icon.len).subarray(192, 260)).split('\0')[0].normalize('NFKC') : '';
+    const m = /\[(\d+)\]\s*\d+:\d\d(.*)/.exec(label);
+    const chain = card.chain(f.first), orig = card.read(chain, f.len), n = /(\d\d)$/.exec(f.name);
+    out.push({ file: f.name, slot: m ? +m[1] : n ? +n[1] + 1 : null, place: m ? m[2].replace(/。\s*/g, '. ').trim() : '', chain, orig, data: orig.slice(), ok: crcOk(orig) });
+  }
+  return out;
+}
+/* The whole new card. Checked by reading it back before anyone gets it. */
+function build(raw, saves) {
+  const out = raw.slice(), card = new Card(out), edited = saves.filter(s => changes(s).length), want = new Map();
+  for (const s of edited) { const b = finish(s.data); want.set(s.file, b); card.write(s.chain, b); }
+  const back = findSaves(new Card(out.slice()));
+  const good = back.length === saves.length && back.every((s, i) => s.file === saves[i].file && same(s.orig, want.get(s.file) || saves[i].orig) && (!want.has(s.file) || s.ok));
+  if (!good) throw Error('The new card didn’t read back correctly, so nothing was saved. Your original file is unchanged.');
+  return out;
+}
+window.FFX = { Card, findSaves, build, finish, changes, crc, ecc };
+
+/* ---------- Page ---------- */
+const $ = id => document.getElementById(id), app = $('app'), dlg = $('dlg');
+let raw, fileName, saves = [], cur = null, tab = 'General', who = 0, exported = true;
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k in e && k !== 'list' ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids.flat().filter(x => x != null)); return e;
+}
+const btn = (label, onclick, props = {}) => h('button', { type: 'button', onclick, ...props }, label);
+const toggle = (on, click, ...kids) => { const b = btn('', click, { 'aria-pressed': String(!!on) }); b.replaceChildren(...kids); return b; };
+const edit = f => () => { f(cur.data); exported = false; draw(); };
+function number(label, value, max, set, min = 0) {
+  const i = h('input', { type: 'number', inputMode: 'numeric', min, max, value, 'aria-label': label });
+  i.addEventListener('focus', () => i.select());
+  i.addEventListener('change', () => {
+    const v = i.value.trim() === '' ? NaN : Math.trunc(+i.value);
+    if (!Number.isFinite(v)) { i.value = value; return; }
+    value = Math.max(min, Math.min(max, v)); i.value = value; set(value); exported = false; bar();
+  });
+  return i;
+}
+const field = (label, ...a) => h('label', { className: 'f' }, label, number(label, ...a));
+function draw() {
+  if (!raw) drawOpen(); else if (!cur) drawList(); else drawSave();
+  bar();
+}
+function drawOpen(err) {
+  const pick = h('input', { type: 'file', hidden: true, onchange: async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer()), found = findSaves(new Card(bytes));
+      if (!found.length) throw Error('There are no Final Fantasy X saves on this memory card.');
+      raw = bytes; fileName = f.name; saves = found; cur = null; exported = true; draw();
+    } catch (x) { drawOpen(x.message); }
+  } });
+  app.replaceChildren(h('section', {}, h('h2', {}, 'Open a memory card'),
+    h('p', {}, 'Export your memory card from ARMSX2, then pick that .ps2 file here.'),
+    err ? h('p', { className: 'err', role: 'alert' }, err) : null, pick, btn('Choose .ps2 file', () => pick.click(), { className: 'go' })),
+  h('p', { className: 'dim small' }, 'Your original file is never changed. You get a new, edited copy.'));
+}
+function drawList() {
+  const byTime = saves.slice().sort((a, b) => u32(b.orig, TIME) - u32(a.orig, TIME) || (b.slot ?? 0) - (a.slot ?? 0));
+  const ul = h('ul', { className: 'saves' }, byTime.map(s => {
+    const n = changes(s).length;
+    const b = btn('', () => { cur = s; tab = 'General'; draw(); scrollTo(0, 0); }, { disabled: !s.ok });
+    b.replaceChildren(h('strong', {}, title(s)), h('span', { className: 'num' }, clock(u32(s.data, TIME))),
+      h('span', { className: 'dim small num' }, `${u32(s.data, GIL).toLocaleString()} gil, ${primerCount(s.data)} of 26 primers`),
+      h('span', { className: s.ok ? 'tag small' : 'err small' }, !s.ok ? 'Damaged' : n ? plural(n) : ''));
+    return h('li', {}, b);
+  }));
+  app.replaceChildren(h('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:10px' },
+    h('h2', {}, `${saves.length} saves, longest played first`),
+    btn('Open another card', () => { if (exported || confirm('Discard your unsaved changes?')) { raw = null; saves = []; exported = true; draw(); } })), ul);
+}
+const title = s => (s.slot ? 'Slot ' + s.slot : s.file) + (s.place ? ', ' + s.place : '');
+const plural = n => `${n} change${n === 1 ? '' : 's'}`;
+function drawSave() {
+  const tabs = h('div', { className: 'tabs' }, ['General', 'Characters', 'Items'].map(t => toggle(tab === t, () => { tab = t; draw(); scrollTo(0, 0); }, t)));
+  app.replaceChildren(h('div', { className: 'row' }, btn('‹ Saves', () => { cur = null; draw(); }), h('h2', { style: 'margin:0' }, title(cur))),
+    tabs, ...{ General: general, Characters: characters, Items: items }[tab](cur.data));
+}
+function general(d) {
+  return [
+    h('section', {}, h('h2', {}, 'Gil'), field('Gil', u32(d, GIL), 999999999, v => put(d, GIL, 4, v))),
+    h('section', {}, h('h2', {}, `Al Bhed primers: ${primerCount(d)} of 26`), h('p', { className: 'dim small' }, 'Each primer translates one letter.'),
+      h('div', { className: 'row' }, btn('Learn the whole language', edit(b => ROMAN.forEach((_, i) => setPrimer(b, i, true))), { className: 'go', disabled: primerCount(d) === 26 })),
+      h('div', { className: 'chips' }, ROMAN.map((r, i) => { const on = primer(d, i);
+        return toggle(on, edit(b => setPrimer(b, i, !on)), r, h('br'), h('span', { className: 'small' }, `${BHED[i]} = ${String.fromCharCode(65 + i)}`)); }))),
+    h('section', {}, h('h2', {}, 'Celestial crests and sigils'), h('p', { className: 'dim small' }, 'You still need the weapons and the Celestial Mirror to use them.'),
+      h('div', { className: 'chips wide' }, CELESTIAL.map(([n, w, o, k]) => { const on = bit(d, o, k);
+        return toggle(on, edit(b => setBit(b, o, k, !on)), n, h('br'), h('span', { className: 'small' }, w)); })))];
+}
+function characters(d) {
+  const joined = c => d[at(c, 44)] !== 0, o = off => at(who, off), maxHp = u32(d, o(36)), maxMp = u32(d, o(40)), od = d[o(58)];
+  return [
+    h('div', { className: 'chips', style: 'margin:0 0 14px' }, WHO.map((_, c) => toggle(who === c, () => { who = c; draw(); }, nameOf(d, c)))),
+    h('section', {}, h('h2', {}, nameOf(d, who)), joined(who) ? null : h('p', { className: 'dim small' }, 'Not available in the party at this point of the story.'),
+      h('div', { className: 'row' }, btn('Fill HP, MP and overdrive', edit(b => { b.copyWithin(o(28), o(36), o(44)); b[o(57)] = od; }))),
+      h('div', { className: 'grid' }, field(`Current HP (max ${maxHp})`, u32(d, o(28)), maxHp, v => put(d, o(28), 4, v)),
+        field(`Current MP (max ${maxMp})`, u32(d, o(32)), maxMp, v => put(d, o(32), 4, v)),
+        field(`Overdrive (max ${od})`, d[o(57)], od, v => { d[o(57)] = v; }))),
+    h('section', {}, h('h2', {}, 'Growth'), h('p', { className: 'dim small' }, 'Base stats don’t include sphere grid bonuses, so they look lower than in the game. The game adds the bonuses itself.'),
+      h('div', { className: 'grid' }, STATS.map(([l, off, n, max]) => field(l === 'Sphere Levels' ? 'Sphere Levels to spend' : l, get(d, o(off), n), max, v => put(d, o(off), n, v)))))];
+}
+function items(d) {
+  const held = slots(d), have = new Set(held.map(s => s.code));
+  const sel = h('select', { 'aria-label': 'Item to add', style: 'flex:1;min-width:0' }, ITEMS.map((n, i) => [n, 0x2000 + i]).filter(([, c]) => !have.has(c)).sort((a, b) => a[0].localeCompare(b[0])).map(([n, c]) => h('option', { value: c }, n)));
+  const add = () => { const free = Array.from({ length: SLOTS }, (_, i) => i).find(i => u16(d, ITEM + 2 * i) === NONE);
+    if (free === undefined || !sel.value) return; put(d, ITEM + 2 * free, 2, +sel.value); d[QTY + free] = 99; exported = false; draw(); };
+  return [
+    h('section', {}, h('h2', {}, 'Add an item'), h('p', { className: 'dim small' }, 'New items start at 99.'), h('div', { className: 'row', style: 'flex-wrap:nowrap' }, sel, btn('Add', add, { className: 'go', disabled: !sel.options.length }))),
+    h('section', {}, h('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:8px' }, h('h2', { style: 'margin:0' }, `Inventory: ${held.length} items`), btn('Set all to 99', edit(b => slots(b).forEach(s => { b[QTY + s.i] = 99; })))),
+      held.map(s => h('div', { className: 'item' }, h('span', {}, itemName(s.code)), number('Quantity of ' + itemName(s.code), s.qty, 99, v => { d[QTY + s.i] = v; }, 1),
+        btn('×', edit(b => { put(b, ITEM + 2 * s.i, 2, NONE); b[QTY + s.i] = 0; }), { 'aria-label': 'Remove ' + itemName(s.code) }))))];
+}
+function bar() {
+  const n = saves.reduce((t, s) => t + changes(s).length, 0);
+  $('bar').hidden = !raw; $('count').textContent = n ? plural(n) : 'No changes yet'; $('review').disabled = !n;
+  $('sub').hidden = !!raw;
+}
+$('review').onclick = () => {
+  const msg = h('p', { role: 'status' }), edited = saves.filter(s => changes(s).length);
+  const save = btn('Download edited card', () => {
+    try {
+      const out = build(raw, saves), url = URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
+      const d = new Date(), p = x => String(x).padStart(2, '0');
+      const name = fileName.replace(/(\.ps2)?(\s*\(\d+\))?(\.[^.]*)?$/i, '').replace(/-edited-\d{4}-\d{4}$/, '') + `-edited-${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.ps2`;
+      h('a', { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+      exported = true; msg.className = ''; msg.textContent = `Checked, and sent to your downloads as ${name}. Import it in ARMSX2, then load it from the game’s own Load Game menu, not a save state.`;
+    } catch (x) { msg.className = 'err'; msg.textContent = x.message; }
+  }, { className: 'go' });
+  dlg.replaceChildren(h('h2', { id: 'dlgT' }, 'Your changes'), ...edited.flatMap(s => [
+    h('div', { className: 'row', style: 'justify-content:space-between' }, h('strong', {}, title(s)), btn('Undo all', () => { if (confirm(`Undo every change to slot ${s.slot ?? s.file}?`)) { s.data = s.orig.slice(); dlg.close(); draw(); } })),
+    h('ul', { className: 'small num' }, changes(s).map(([k, a, b]) => h('li', {}, `${k}: ${a.toLocaleString()} → ${b.toLocaleString()}`)))]),
+  msg, h('div', { className: 'row' }, save, btn('Close', () => dlg.close())));
+  dlg.showModal();
+};
+addEventListener('beforeunload', e => { if (!exported) e.preventDefault(); });
+draw();
+</script>
+</body>
+</html>
