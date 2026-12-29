@@ -15,6 +15,7 @@ The editor has no dependencies and uploads nothing: your card stays on your devi
 
 ## What it edits
 Gil, Al Bhed primers, celestial crests and sigils, items, and each party member's HP, MP, overdrive, base stats and sphere levels.
+It also teaches Aeons abilities without using items: the 67 that the game's own Aeon menu offers, for each Aeon already obtained except Yojimbo and the Magus Sisters.
 
 ## How it stays safe
 * The file you open is never changed. The edited card is a new file.

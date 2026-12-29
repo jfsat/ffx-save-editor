@@ -30,8 +30,8 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .saves button>:nth-child(even){text-align:right}
 .saves button{width:100%;text-align:left;padding:10px 14px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;gap:0 12px}
 .tag{color:var(--accent);font-weight:600}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 14px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
-.tabs button{padding:0 4px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 14px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
+.tabs button{padding:0 2px;font-size:.9rem}
 .tabs [aria-pressed=true],.chips [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:10px}
 .chips.wide{grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
@@ -164,6 +164,19 @@ const CELESTIAL = [['Sun Crest', 'Tidus', 17616, 3], ['Sun Sigil', 'Tidus', 1761
 /* label, offset in the character, bytes, highest value */
 const STATS = [['Base HP', 4, 4, 99999], ['Base MP', 8, 4, 9999], ['Strength', 12, 1, 255], ['Defense', 13, 1, 255], ['Magic', 14, 1, 255],
   ['Magic Defense', 15, 1, 255], ['Agility', 16, 1, 255], ['Luck', 17, 1, 255], ['Evasion', 18, 1, 255], ['Accuracy', 19, 1, 255], ['Sphere Levels', 59, 1, 99]];
+/* Aeons are characters 8 to 12 and 13 (Anima). Yojimbo and the Magus Sisters can't be taught anything, so they aren't here. */
+const AEONS = [['Valefor', 8], ['Ifrit', 9], ['Ixion', 10], ['Shiva', 11], ['Bahamut', 12], ['Anima', 13]];
+/* What each one knows from the start, as ability numbers. */
+const INNATE = { 8: [65, 66, 67, 68], 9: [46, 47, 66], 10: [48, 49, 67, 71], 11: [46, 47, 65, 70], 12: [65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76],
+  13: [8, 9, 10, 11, 12, 13, 14, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 79] };
+/* What the game lets an aeon learn: group, then name and number (the bit from offset 62 in the character). */
+const KNOWS = 62, TEACH = [
+  ['Skills', 'Sleep Attack 8|Silence Attack 9|Dark Attack 10|Zombie Attack 11|Sleep Buster 12|Silence Buster 13|Dark Buster 14|Triple Foul 15|Delay Attack 6|Delay Buster 7|Power Break 16|Magic Break 17|Armor Break 18|Mental Break 19|Full Break 89|Extract Power 90|Extract Mana 91|Extract Speed 92|Extract Ability 93'],
+  ['Special', 'Pray 25|Cheer 26|Aim 27|Focus 28|Reflex 29|Luck 30|Jinx 31|Lancet 32|Doublecast 41'],
+  ['White Magic', 'Cure 43|Cura 44|Curaga 45|NulFrost 46|NulBlaze 47|NulShock 48|NulTide 49|Scan 50|Life 52|Full-Life 53|Haste 54|Hastega 55|Slow 56|Slowga 57|Shell 58|Protect 59|Reflect 60|Dispel 61|Regen 62|Holy 63'],
+  ['Black Magic', 'Blizzard 65|Fire 66|Thunder 67|Water 68|Fira 69|Blizzara 70|Thundara 71|Watera 72|Firaga 73|Blizzaga 74|Thundaga 75|Waterga 76|Bio 77|Demi 78|Death 79|Drain 80|Osmose 81|Flare 82|Ultima 83'],
+].map(([g, l]) => [g, l.split('|').map(x => [x.replace(/ \d+$/, ''), +/\d+$/.exec(x)[0]])]);
+const ABILITIES = TEACH.flatMap(([, l]) => l);
 const ITEMS = `Potion|Hi-Potion|X-Potion|Mega-Potion|Ether|Turbo Ether|Phoenix Down|Mega Phoenix|Elixir|Megalixir|Antidote|Soft|Eye Drops|Echo Screen|Holy Water|Remedy|Power Distiller|Mana Distiller|Speed Distiller|Ability Distiller|Al Bhed Potion|Healing Water|Tetra Elemental|Antarctic Wind|Arctic Wind|Ice Gem|Bomb Fragment|Bomb Core|Fire Gem|Electro Marble|Lightning Marble|Lightning Gem|Fish Scale|Dragon Scale|Water Gem|Grenade|Frag Grenade|Sleeping Powder|Dream Powder|Silence Grenade|Smoke Bomb|Shadow Gem|Shining Gem|Blessed Gem|Supreme Gem|Poison Fang|Silver Hourglass|Gold Hourglass|Candle of Life|Petrify Grenade|Farplane Shadow|Farplane Wind|Designer Wallet|Dark Matter|Chocobo Feather|Chocobo Wing|Lunar Curtain|Light Curtain|Star Curtain|Healing Spring|Mana Spring|Stamina Spring|Soul Spring|Purifying Salt|Stamina Tablet|Mana Tablet|Twin Stars|Stamina Tonic|Mana Tonic|Three Stars|Power Sphere|Mana Sphere|Speed Sphere|Ability Sphere|Fortune Sphere|Attribute Sphere|Special Sphere|Skill Sphere|Wht Magic Sphere|Blk Magic Sphere|Master Sphere|Lv. 1 Key Sphere|Lv. 2 Key Sphere|Lv. 3 Key Sphere|Lv. 4 Key Sphere|HP Sphere|MP Sphere|Strength Sphere|Defense Sphere|Magic Sphere|Magic Def Sphere|Agility Sphere|Evasion Sphere|Accuracy Sphere|Luck Sphere|Clear Sphere|Return Sphere|Friend Sphere|Teleport Sphere|Warp Sphere|Map|Rename Card|Musk|Hypello Potion|Shining Thorn|Pendulum|Amulet|Door to Tomorrow|Wings to Discovery|Gambler’s Spirit|Underdog’s Secret|Winning Formula`.split('|');
 const itemName = code => code >> 8 === 0x20 && ITEMS[code & 255] || 'Unknown item ' + code.toString(16);
 const get = (b, o, n) => n === 1 ? b[o] : u32(b, o);
@@ -174,7 +187,9 @@ const primer = (b, i) => bit(b, PRIMERS, i + 4) && bit(b, PRIMERS2, i);
 const setPrimer = (b, i, on) => { setBit(b, PRIMERS, i + 4, on); setBit(b, PRIMERS2, i, on); };
 const primerCount = b => ROMAN.filter((_, i) => primer(b, i)).length;
 const text = (b, o, n) => { let s = ''; for (let i = 0; i < n && b[o + i]; i++) { const c = b[o + i]; s += c >= 80 && c <= 141 ? String.fromCharCode(c - 15) : c >= 48 && c <= 57 ? String.fromCharCode(c) : c === 58 ? ' ' : '?'; } return s; };
-const nameOf = (b, c) => text(b, NAMES + 20 * c, 18) || WHO[c];
+const nameOf = (b, c) => text(b, NAMES + 20 * c, 18).replace(/^\?+$/, '') || WHO[c] || AEONS.find(a => a[1] === c)[0];
+const joined = (b, c) => b[at(c, 44)] !== 0;
+const teach = (b, c) => ABILITIES.forEach(([, k]) => setBit(b, at(c, KNOWS), k, true));
 const slots = b => Array.from({ length: SLOTS }, (_, i) => ({ i, code: u16(b, ITEM + 2 * i), qty: b[QTY + i] })).filter(s => s.code !== NONE);
 const clock = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 /* Everything this page can edit, as label -> value. Used for the review list. */
@@ -187,6 +202,7 @@ function describe(b) {
     m.set(`${nameOf(b, c)}: Current HP`, u32(b, at(c, 28))); m.set(`${nameOf(b, c)}: Current MP`, u32(b, at(c, 32)));
     m.set(`${nameOf(b, c)}: Overdrive gauge`, b[at(c, 57)]);
   });
+  AEONS.forEach(([, c]) => ABILITIES.forEach(([l, k]) => m.set(`${nameOf(b, c)}: ${l}`, bit(b, at(c, KNOWS), k) ? 'yes' : 'no')));
   slots(b).forEach(s => m.set(itemName(s.code), (m.get(itemName(s.code)) || 0) + s.qty));
   return m;
 }
@@ -232,7 +248,7 @@ window.FFX = { Card, findSaves, build, finish, changes, crc, ecc };
 
 /* ---------- Page ---------- */
 const $ = id => document.getElementById(id), app = $('app'), dlg = $('dlg');
-let raw, fileName, saves = [], cur = null, tab = 'General', who = 0, exported = true;
+let raw, fileName, saves = [], cur = null, tab = 'General', who = 0, aeon = 8, exported = true;
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k in e && k !== 'list' ? e[k] = v : e.setAttribute(k, v);
@@ -287,9 +303,9 @@ function drawList() {
 const title = s => (s.slot ? 'Slot ' + s.slot : s.file) + (s.place ? ', ' + s.place : '');
 const plural = n => `${n} change${n === 1 ? '' : 's'}`;
 function drawSave() {
-  const tabs = h('div', { className: 'tabs' }, ['General', 'Characters', 'Items'].map(t => toggle(tab === t, () => { tab = t; draw(); scrollTo(0, 0); }, t)));
+  const tabs = h('div', { className: 'tabs' }, ['General', 'Characters', 'Aeons', 'Items'].map(t => toggle(tab === t, () => { tab = t; draw(); scrollTo(0, 0); }, t)));
   app.replaceChildren(h('div', { className: 'row' }, btn('‹ Saves', () => { cur = null; draw(); }), h('h2', { style: 'margin:0' }, title(cur))),
-    tabs, ...{ General: general, Characters: characters, Items: items }[tab](cur.data));
+    tabs, ...{ General: general, Characters: characters, Aeons: aeons, Items: items }[tab](cur.data));
 }
 function general(d) {
   return [
@@ -303,16 +319,34 @@ function general(d) {
         return toggle(on, edit(b => setBit(b, o, k, !on)), n, h('br'), h('span', { className: 'small' }, w)); })))];
 }
 function characters(d) {
-  const joined = c => d[at(c, 44)] !== 0, o = off => at(who, off), maxHp = u32(d, o(36)), maxMp = u32(d, o(40)), od = d[o(58)];
+  const o = off => at(who, off), maxHp = u32(d, o(36)), maxMp = u32(d, o(40)), od = d[o(58)];
   return [
     h('div', { className: 'chips', style: 'margin:0 0 14px' }, WHO.map((_, c) => toggle(who === c, () => { who = c; draw(); }, nameOf(d, c)))),
-    h('section', {}, h('h2', {}, nameOf(d, who)), joined(who) ? null : h('p', { className: 'dim small' }, 'Not available in the party at this point of the story.'),
+    h('section', {}, h('h2', {}, nameOf(d, who)), joined(d, who) ? null : h('p', { className: 'dim small' }, 'Not available in the party at this point of the story.'),
       h('div', { className: 'row' }, btn('Fill HP, MP and overdrive', edit(b => { b.copyWithin(o(28), o(36), o(44)); b[o(57)] = od; }))),
       h('div', { className: 'grid' }, field(`Current HP (max ${maxHp})`, u32(d, o(28)), maxHp, v => put(d, o(28), 4, v)),
         field(`Current MP (max ${maxMp})`, u32(d, o(32)), maxMp, v => put(d, o(32), 4, v)),
         field(`Overdrive (max ${od})`, d[o(57)], od, v => { d[o(57)] = v; }))),
     h('section', {}, h('h2', {}, 'Growth'), h('p', { className: 'dim small' }, 'Base stats don’t include sphere grid bonuses, so they look lower than in the game. The game adds the bonuses itself.'),
       h('div', { className: 'grid' }, STATS.map(([l, off, n, max]) => field(l === 'Sphere Levels' ? 'Sphere Levels to spend' : l, get(d, o(off), n), max, v => put(d, o(off), n, v)))))];
+}
+function aeons(d) {
+  /* Only the ones already obtained, so the page doesn't give away who comes later. */
+  const mine = AEONS.map(a => a[1]).filter(c => joined(d, c));
+  if (!mine.length) return [h('section', {}, h('h2', {}, 'No Aeons yet'), h('p', {}, 'Aeons show up here once Yuna can summon them in this save.'))];
+  if (!mine.includes(aeon)) aeon = mine[0];
+  const c = aeon, knows = k => bit(d, at(c, KNOWS), k), n = ABILITIES.filter(([, k]) => knows(k)).length, all = ABILITIES.length;
+  const full = mine.every(a => ABILITIES.every(([, k]) => bit(d, at(a, KNOWS), k)));
+  return [
+    h('div', { className: 'chips', style: 'margin:0 0 14px' }, mine.map(a => toggle(c === a, () => { aeon = a; draw(); }, nameOf(d, a)))),
+    h('section', {}, h('h2', {}, `${nameOf(d, c)}: ${n} of ${all} abilities`),
+      h('p', { className: 'dim small' }, 'Tap an ability to teach it, no items needed. Abilities marked “built in” can’t be removed.'),
+      h('div', { className: 'row' }, btn(`Teach ${nameOf(d, c)} everything`, edit(b => teach(b, c)), { className: 'go', disabled: n === all }),
+        mine.length > 1 ? btn('Teach all Aeons everything', edit(b => mine.forEach(a => teach(b, a))), { disabled: full }) : null)),
+    ...TEACH.map(([g, list]) => h('section', {}, h('h2', {}, g), h('div', { className: 'chips wide' }, list.map(([l, k]) => {
+      const on = knows(k), fixed = on && INNATE[c].includes(k), b = toggle(on, edit(b => setBit(b, at(c, KNOWS), k, !on)), l, ...(fixed ? [h('br'), h('span', { className: 'small' }, 'built in')] : []));
+      b.disabled = fixed; return b;
+    }))))];
 }
 function items(d) {
   const held = slots(d), have = new Set(held.map(s => s.code));
