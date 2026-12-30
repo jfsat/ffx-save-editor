@@ -15,7 +15,8 @@ The editor has no dependencies and uploads nothing: your card stays on your devi
 
 ## What it edits
 Gil, Al Bhed primers, celestial crests and sigils, items, and each party member's HP, MP, overdrive, base stats and sphere levels.
-It also teaches Aeons abilities without using items: the 67 that the game's own Aeon menu offers, for each Aeon already obtained except Yojimbo and the Magus Sisters.
+It also teaches Aeons abilities without using items: the 62 that the game's own Aeon menu offers in the North American version, for each Aeon already obtained except Yojimbo and the Magus Sisters.
+The Gear tab changes the ability slots and abilities of weapons and armor, and makes new ones. Ribbon and the Distill abilities aren't offered, because the North American version doesn't have them.
 
 ## How it stays safe
 * The file you open is never changed. The edited card is a new file.
@@ -29,4 +30,5 @@ The North American release (SLUS-20312) on 8 MB cards. Other regions and card si
 ## Credits
 Written from scratch. The save's layout was learned from the documentation of
 [ffx-save-editor-all-platform](https://github.com/the1corrupted/ffx-save-editor-all-platform), which began as a port of FFXED.
+The rules for naming gear come from [FFX-RNG-tracker](https://github.com/Grayfox96/FFX-RNG-tracker) (MIT).
 Unofficial, and not affiliated with Square Enix.
